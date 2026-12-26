@@ -1,32 +1,48 @@
 // Pantalla "Hoy": racha, meta diaria, repasos pendientes, palabra del día y reto semanal.
-import { E, sb, esc, render, hoyISO, diaLargo, lunesDe, misPalabras, misObras, pendientes, ia, aviso, decir, icono, barraTabs, avisoFlotante, cabecera, plural, lema, azar, estado, IDIOMAS } from './comun.js';
+import { E, sb, esc, render, hoyISO, sumaDias, diaLargo, lunesDe, misPalabras, misObras, pendientes, ia, aviso, decir, icono, barraTabs, avisoFlotante, cabecera, plural, lema, azar, estado, IDIOMAS } from './comun.js';
 import { racha, nivel, repasosHoy, XP, sumarXP, revisarLogros } from './juego.js';
 import { fichaHTML } from './palabras.js';
 import { cargarReto } from './reto.js';
 
 // ---------------------------------------------------------------- palabra del día
+async function generarPalabraDia(idioma, dia) {
+  const f = await ia('palabra_dia', {
+    idioma, dia, nivel: E.ajustes?.nivel_en,
+    obras: misObras(idioma).filter((o) => o.estado === 'leyendo').map((o) => o.titulo + (o.autor ? ' (' + o.autor + ')' : '')),
+    evitar: misPalabras(idioma).map(lema)
+  });
+  const fila = { user_id: E.uid, idioma, dia, palabra: f.palabra || f.lema, ficha: f };
+  const { data } = await sb.from('vocab_palabra_dia').upsert(fila, { onConflict: 'user_id,idioma,dia' }).select().single();
+  return data || fila;
+}
+
+// Deja preparada la palabra de mañana, para que al abrir la app salga al instante
+async function prepararManana(idioma) {
+  const manana = sumaDias(hoyISO(), 1), k = 'prep' + idioma + manana;
+  if (sessionStorage.getItem(k)) return;
+  sessionStorage.setItem(k, '1');
+  const { data } = await sb.from('vocab_palabra_dia').select('dia').eq('idioma', idioma).eq('dia', manana).maybeSingle();
+  if (!data) generarPalabraDia(idioma, manana).catch(() => sessionStorage.removeItem(k));
+}
+
 async function cargarPalabraDia(idioma = E.idioma) {
   const dia = hoyISO(), clave = idioma + dia;
   if (E.palabraDia[clave]) return;
   E.palabraDia[clave] = { cargando: true }; render();
   const { data } = await sb.from('vocab_palabra_dia').select('*').eq('idioma', idioma).eq('dia', dia).maybeSingle();
-  if (data) { E.palabraDia[clave] = data; return render(); }
-  let fila;
+  if (data) { E.palabraDia[clave] = data; render(); return setTimeout(() => prepararManana(idioma), 2000); }
   try {
-    const f = await ia('palabra_dia', {
-      idioma, dia, nivel: E.ajustes?.nivel_en,
-      obras: misObras(idioma).filter((o) => o.estado === 'leyendo').map((o) => o.titulo + (o.autor ? ' (' + o.autor + ')' : '')),
-      evitar: misPalabras(idioma).map(lema)
-    });
-    fila = { idioma, dia, palabra: f.palabra || f.lema, ficha: f };
+    E.palabraDia[clave] = await generarPalabraDia(idioma, dia);
+    setTimeout(() => prepararManana(idioma), 2000);
   } catch (e) {
     // Sin IA: una de tus palabras nuevas pendientes
     const p = azar(misPalabras(idioma).filter((x) => !x.repeticiones && x.ficha));
     if (!p) { E.palabraDia[clave] = { error: e.message }; return render(); }
-    fila = { idioma, dia, palabra: p.palabra, ficha: { ...p.ficha, por_que: 'De tus palabras pendientes.' }, palabra_id: p.id };
+    const fila = { user_id: E.uid, idioma, dia, palabra: p.palabra, ficha: { ...p.ficha, por_que: 'De tus palabras pendientes (la IA estaba saturada).' }, palabra_id: p.id };
+    const { data: g } = await sb.from('vocab_palabra_dia').upsert(fila, { onConflict: 'user_id,idioma,dia' }).select().single();
+    E.palabraDia[clave] = g || fila;
   }
-  const { data: g } = await sb.from('vocab_palabra_dia').upsert({ ...fila, user_id: E.uid }, { onConflict: 'user_id,idioma,dia' }).select().single();
-  E.palabraDia[clave] = g || fila; render();
+  render();
 }
 
 async function anadirPalabraDia() {
@@ -86,8 +102,8 @@ function tarjetaReto() {
 function anillo(hechos, meta) {
   const r = 34, c = 2 * Math.PI * r, p = Math.min(1, hechos / Math.max(1, meta));
   return `<div class="anillo" role="img" aria-label="${hechos} de ${meta} repasos hoy">
-    <svg width="84" height="84" viewBox="0 0 84 84"><circle cx="42" cy="42" r="${r}" fill="none" stroke="var(--pista)" stroke-width="8"/>
-    <circle cx="42" cy="42" r="${r}" fill="none" stroke="var(--acento)" stroke-width="8" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - p)}" transform="rotate(-90 42 42)"/></svg>
+    <svg width="84" height="84" viewBox="0 0 84 84"><defs><linearGradient id="grad-anillo" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--g1)"/><stop offset=".5" stop-color="var(--g2)"/><stop offset="1" stop-color="var(--g3)"/></linearGradient></defs><circle cx="42" cy="42" r="${r}" fill="none" stroke="var(--pista)" stroke-width="9"/>
+    <circle cx="42" cy="42" r="${r}" fill="none" stroke="url(#grad-anillo)" stroke-width="9" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - p)}" transform="rotate(-90 42 42)"/></svg>
     <div class="centro"><b>${hechos}</b><span>de ${meta}</span></div></div>`;
 }
 

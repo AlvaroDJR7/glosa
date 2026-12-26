@@ -1,5 +1,5 @@
 // Glosa: la app abre aunque no haya conexión (los datos necesitan internet).
-const CACHE = 'glosa-v1';
+const CACHE = 'glosa-v3';
 const FILES = ['./', './index.html', './estilos.css', './app.js', './comun.js', './config.js', './fsrs.js', './juego.js', './hoy.js', './anadir.js', './palabras.js', './biblioteca.js', './repasar.js', './progreso.js', './reto.js', './manifest.webmanifest', './icono-180.png', './icono-192.png', './icono-512.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((n) => n !== CACHE).map((n) => caches.delete(n))))); self.clients.claim(); });

@@ -1,6 +1,7 @@
 // Glosa: arranque, navegación y eventos.
 import { sb, E, fijarRender, render, esc, aviso, avisoFlotante, decir, IDIOMAS } from './comun.js';
 import { revisarRacha, revisarLogros } from './juego.js';
+import { completarFicha } from './palabras.js';
 import * as hoy from './hoy.js';
 import * as anadir from './anadir.js';
 import * as palabras from './palabras.js';
@@ -49,7 +50,15 @@ async function cargar() {
     E.vista = 'error'; E.error = e.message || String(e); return render();
   }
   await revisarRacha(); await revisarLogros();
+  setTimeout(completarPendientes, 4000);
   ir(new URLSearchParams(location.search).get('accion') === 'anadir' ? 'anadir' : 'hoy');
+}
+
+// Si alguna palabra se quedó sin definición porque la IA falló, se rellena sola en segundo plano
+async function completarPendientes() {
+  for (const p of E.palabras.filter((x) => !x.ficha).slice(0, 5)) {
+    try { await completarFicha(p); if (['palabra', 'palabras', 'obra'].includes(E.vista)) render(); } catch { return; }
+  }
 }
 
 export function ir(v, extra) {
